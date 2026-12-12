@@ -12,6 +12,8 @@ using Soenneker.Utils.HttpClientCache.Abstract;
 namespace Soenneker.Devto.HttpClients;
 public sealed class DevtoOpenApiHttpClient : IDevtoOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(DevtoOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -25,7 +27,7 @@ public sealed class DevtoOpenApiHttpClient : IDevtoOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(DevtoOpenApiHttpClient), (config: _config, baseUrl: _config["Devto:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Devto:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
         {
             var apiKey = state.config.GetStringStrict("Devto:ApiKey");
             string authHeaderName = state.config["Devto:AuthHeaderName"] ?? "api-key";
@@ -47,12 +49,12 @@ public sealed class DevtoOpenApiHttpClient : IDevtoOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(DevtoOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(DevtoOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
 
