@@ -12,12 +12,17 @@ using Soenneker.Utils.HttpClientCache.Abstract;
 namespace Soenneker.Devto.HttpClients;
 public sealed class DevtoOpenApiHttpClient : IDevtoOpenApiHttpClient
 {
-    private readonly string _httpClientCacheKey = $"{nameof(DevtoOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private const string _cacheKeyPrefix = nameof(DevtoOpenApiHttpClient) + ":";
+    private readonly string _httpClientCacheKey = string.Create(_cacheKeyPrefix.Length + 32, Guid.NewGuid(), static (buffer, id) =>
+    {
+        _cacheKeyPrefix.AsSpan().CopyTo(buffer);
+        id.TryFormat(buffer[_cacheKeyPrefix.Length..], out _, "N");
+    });
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
-    private const string _prodBaseUrl = "https://dev.to";
+    private static readonly Uri _prodBaseAddress = new("https://dev.to");
 
     public DevtoOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -27,16 +32,17 @@ public sealed class DevtoOpenApiHttpClient : IDevtoOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Devto:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, _config, static config =>
         {
-            var apiKey = state.config.GetStringStrict("Devto:ApiKey");
-            string authHeaderName = state.config["Devto:AuthHeaderName"] ?? "api-key";
-            string authHeaderValueTemplate = state.config["Devto:AuthHeaderValueTemplate"] ?? "{token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? baseUrl = config["Devto:ClientBaseUrl"];
+            var apiKey = config.GetStringStrict("Devto:ApiKey");
+            string authHeaderName = config["Devto:AuthHeaderName"] ?? "api-key";
+            string? template = config["Devto:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(state.baseUrl),
+                BaseAddress = baseUrl is null ? _prodBaseAddress : new Uri(baseUrl),
                 DefaultRequestHeaders = new Dictionary<string, string>
                 {
                     {authHeaderName, authHeaderValue},
